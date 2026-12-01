@@ -124,6 +124,27 @@ export const financeRepository = {
       paymentEventId: true, paymentEvent: { select: { title: true } },
     },
   }),
+  successfulPaymentsForReport: (type: 'REGISTRATION' | 'SUBSCRIPTION' | 'RETREAT_BONDING' | 'EVENT', eventId?: string) =>
+    prisma.payment.findMany({
+      where: {
+        type,
+        status: 'SUCCESS',
+        ...(type === 'EVENT' ? { paymentEventId: eventId } : {}),
+      },
+      orderBy: [{ paidAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        memberId: true,
+        amount: true,
+        method: true,
+        reference: true,
+        mpesaReceipt: true,
+        payHeroReference: true,
+        paidAt: true,
+        createdAt: true,
+        member: { select: { id: true, fullName: true, studentRegNo: true } },
+      },
+    }),
   saveSubscriptionBillingPeriod: (tx: Transaction, period: 'MONTHLY' | 'TERM' | 'YEAR') => tx.setting.upsert({
     where: { key: 'subscriptionBillingPeriod' },
     update: { value: period },

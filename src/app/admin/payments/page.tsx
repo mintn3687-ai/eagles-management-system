@@ -55,7 +55,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-emerald-700">Payments</p>
         <h1>Payment ledger</h1>
       </div>
-      <a className="btn-secondary" href={exportHref}>Export CSV</a>
+      <div className="flex flex-wrap gap-2">
+        <Link className="btn-secondary" href="/admin/payments/paid">Successful payer report</Link>
+        <a className="btn-secondary" href={exportHref}>Export CSV</a>
+      </div>
     </div>
 
     {error && <p className="error">{error}</p>}

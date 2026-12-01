@@ -66,6 +66,18 @@ export const paymentEventStatusSchema = z.object({
   status: z.enum(['OPEN', 'CLOSED']),
 })
 
+export const successfulPaymentReportSchema = z.object({
+  type: z.union([feeTypeSchema, z.literal('EVENT'), z.literal('')]).default(''),
+  eventId: z.string().trim().optional(),
+}).superRefine((data, ctx) => {
+  if (data.type === 'EVENT' && !userIdSchema.safeParse(data.eventId).success) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventId'], message: 'Choose an event.' })
+  }
+  if (data.type !== 'EVENT' && data.eventId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventId'], message: 'An event can only be selected for event reports.' })
+  }
+})
+
 export const payHeroEventCheckoutSchema = z.object({
   eventId: userIdSchema,
   phone: phoneSchema,

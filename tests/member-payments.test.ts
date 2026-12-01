@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   paymentForReview: vi.fn(),
   updatePaymentReview: vi.fn(),
   memberPaymentHistory: vi.fn(),
+  successfulPaymentsForReport: vi.fn(),
   billingPeriodSetting: vi.fn(),
   activateMember: vi.fn(),
   recordStatusChange: vi.fn(),
@@ -81,6 +82,7 @@ vi.mock('../src/modules/finance/repository', () => ({
     paymentForReview: mocks.paymentForReview,
     updatePaymentReview: mocks.updatePaymentReview,
     memberPaymentHistory: mocks.memberPaymentHistory,
+    successfulPaymentsForReport: mocks.successfulPaymentsForReport,
     billingPeriodSetting: mocks.billingPeriodSetting,
     activateMember: mocks.activateMember,
     recordStatusChange: mocks.recordStatusChange,
@@ -98,11 +100,13 @@ import {
   paymentEventCreateSchema,
   paymentListSchema,
   payHeroStatusCheckSchema,
+  successfulPaymentReportSchema,
 } from '../src/lib/validation/fees'
 import { paymentWhere } from '../src/lib/payments-query'
 import {
   initiatePayHeroMemberPayment,
   initiatePayHeroEventPayment,
+  getSuccessfulPaymentReport,
   processPayHeroCallback,
   recordManualPayment,
   reviewMemberPayment,
@@ -151,6 +155,49 @@ describe('member payment claims', () => {
       id: paymentId, memberId, type: 'RETREAT_BONDING', amount: 750, method: 'MPESA',
       reference: 'ABC123', status: 'PENDING', source: 'MEMBER_REPORTED',
     })
+  })
+
+  it('builds a successful fee payer roster and counts unique payers', async () => {
+    mocks.successfulPaymentsForReport.mockResolvedValue([
+      {
+        id: 'payment-1', memberId, amount: 750, method: 'MPESA', reference: 'EDC-1',
+        mpesaReceipt: 'QWERTY1', payHeroReference: 'PH-1', paidAt: new Date('2026-12-01T10:00:00Z'),
+        createdAt: new Date('2026-12-01T09:00:00Z'),
+        member: { id: memberId, fullName: 'Test Member', studentRegNo: 'STU-1' },
+      },
+      {
+        id: 'payment-2', memberId, amount: 750, method: 'CASH', reference: 'CASH-2',
+        mpesaReceipt: null, payHeroReference: null, paidAt: new Date('2026-11-01T10:00:00Z'),
+        createdAt: new Date('2026-11-01T09:00:00Z'),
+        member: { id: memberId, fullName: 'Test Member', studentRegNo: 'STU-1' },
+      },
+    ])
+
+    await expect(getSuccessfulPaymentReport({ type: 'SUBSCRIPTION' })).resolves.toMatchObject({
+      payerCount: 1,
+      totalAmount: 1500,
+      payments: [
+        { member: { fullName: 'Test Member', studentRegNo: 'STU-1' }, mpesaReceipt: 'QWERTY1' },
+        { member: { fullName: 'Test Member', studentRegNo: 'STU-1' }, reference: 'CASH-2' },
+      ],
+    })
+    expect(mocks.successfulPaymentsForReport).toHaveBeenCalledWith('SUBSCRIPTION', undefined)
+  })
+
+  it('restricts event payer rosters to successful payments for the selected event', async () => {
+    mocks.successfulPaymentsForReport.mockResolvedValue([])
+    await expect(getSuccessfulPaymentReport({ type: 'EVENT', eventId: 'c456789012345678901234567' }))
+      .resolves.toEqual({ payerCount: 0, totalAmount: 0, payments: [] })
+    expect(mocks.successfulPaymentsForReport).toHaveBeenCalledWith('EVENT', 'c456789012345678901234567')
+  })
+
+  it('validates fee and event report selections', () => {
+    expect(successfulPaymentReportSchema.safeParse({ type: 'REGISTRATION' }).success).toBe(true)
+    expect(successfulPaymentReportSchema.safeParse({
+      type: 'EVENT', eventId: 'c456789012345678901234567',
+    }).success).toBe(true)
+    expect(successfulPaymentReportSchema.safeParse({ type: 'EVENT' }).success).toBe(false)
+    expect(successfulPaymentReportSchema.safeParse({ type: 'SUBSCRIPTION', eventId: 'c456789012345678901234567' }).success).toBe(false)
   })
 
   it.each([

@@ -247,6 +247,25 @@ export async function listPaymentEventsForAdmin() {
   }))
 }
 
+export async function getSuccessfulPaymentReport(
+  filter: { type: 'EVENT'; eventId: string }
+    | { type: 'REGISTRATION' | 'SUBSCRIPTION' | 'RETREAT_BONDING' },
+) {
+  const rows = await financeRepository.successfulPaymentsForReport(
+    filter.type,
+    filter.type === 'EVENT' ? filter.eventId : undefined,
+  )
+  const payerIds = new Set(rows.map((payment) => payment.member.id))
+  return {
+    payerCount: payerIds.size,
+    totalAmount: rows.reduce((total, payment) => total + payment.amount, 0),
+    payments: rows.map(({ memberId: _memberId, member, ...payment }) => ({
+      ...payment,
+      member: { fullName: member.fullName, studentRegNo: member.studentRegNo },
+    })),
+  }
+}
+
 export async function submitMemberPayment(input: {
   memberId: string
   type: 'REGISTRATION' | 'SUBSCRIPTION' | 'RETREAT_BONDING'

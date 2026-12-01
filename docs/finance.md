@@ -7,7 +7,7 @@
 - Active members submit and track their own reimbursement requests at `/member/reimbursements`.
 - Members can review registration, subscription, and retreat/bonding fees, submit an already-paid transaction reference, and view only their own payment history at `/member/fees`.
 - Committee and Super Admin can create standalone event charges from `/admin/payments`. Open charges appear on `/member/fees` for active and pending-registration members, with per-event payment status and totals in the admin ledger.
-- Committee and Super Admin manage the payment ledger and review member-submitted claims at `/admin/payments`; fee configuration remains at `/admin/fees`.
+- Committee and Super Admin manage the payment ledger and review member-submitted claims at `/admin/payments`; the successful payer report at `/admin/payments/paid` lists confirmed payers and totals for a selected fee or event. Fee configuration remains at `/admin/fees`.
 - `finance:manage` is centrally assigned to Committee and Super Admin. Fee-setting changes continue to require the centrally defined Super Admin-only `fees:manage`. `reimbursements:request` is assigned to signed-in member roles; the service additionally requires active current-season membership.
 
 ## Data model and money
