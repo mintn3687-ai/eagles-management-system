@@ -92,7 +92,14 @@ async function request(path: string, init: RequestInit) {
     }
   }
   if (!response.ok) {
-    throw new PayHeroError(`PayHero rejected the request (HTTP ${response.status}).`, response.status >= 400 && response.status < 500)
+    const providerMessage = firstValue(responseObjects(body), ['message', 'error', 'detail', 'description'])
+    const detail = typeof providerMessage === 'string'
+      ? providerMessage.replace(/\s+/g, ' ').trim().slice(0, 200)
+      : ''
+    throw new PayHeroError(
+      `PayHero rejected the request (HTTP ${response.status})${detail ? `: ${detail}` : '.'}`,
+      response.status >= 400 && response.status < 500,
+    )
   }
   return { body, values }
 }

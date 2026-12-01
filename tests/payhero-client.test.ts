@@ -88,6 +88,17 @@ describe('PayHero API client', () => {
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('authorization')).toBe('Basic dXNlcjpwYXNz')
   })
 
+  it('includes a bounded provider error message when a request is rejected', async () => {
+    configurePayHero()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: 'Transaction reference was not found.' }),
+      { status: 404 },
+    )))
+
+    await expect(getPayHeroTransactionStatus('EDC-123'))
+      .rejects.toThrow('PayHero rejected the request (HTTP 404): Transaction reference was not found.')
+  })
+
   it('extracts callback references but does not treat callback status as proof of payment', () => {
     expect(getPayHeroCallbackReference({
       status: 'SUCCESS',
