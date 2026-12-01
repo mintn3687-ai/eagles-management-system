@@ -87,13 +87,20 @@ export const financeRepository = {
     where: { reference, source: { in: ['PAYHERO_CHECKOUT', 'PROVIDER_VERIFIED'] } },
     select: {
       id: true, memberId: true, type: true, amount: true, phone: true, reference: true,
-      status: true, source: true, mpesaReceipt: true, checkoutRequestId: true, recordedById: true, paymentEventId: true,
+      status: true, source: true, mpesaReceipt: true, checkoutRequestId: true, payHeroReference: true,
+      recordedById: true, paymentEventId: true,
     },
   }),
-  updatePayHeroCheckout: (tx: Transaction, id: string, checkoutRequestId: string | null, resultDesc: string) =>
+  updatePayHeroCheckout: (
+    tx: Transaction,
+    id: string,
+    payHeroReference: string | null,
+    checkoutRequestId: string | null,
+    resultDesc: string,
+  ) =>
     tx.payment.update({
       where: { id },
-      data: { checkoutRequestId, resultDesc },
+      data: { payHeroReference, checkoutRequestId, resultDesc },
     }),
   failPendingPayHeroCheckout: (tx: Transaction, id: string, data: Prisma.PaymentUncheckedUpdateInput) =>
     tx.payment.updateMany({
@@ -112,7 +119,8 @@ export const financeRepository = {
     take: 100,
     select: {
       id: true, type: true, amount: true, status: true, method: true, source: true,
-      reference: true, mpesaReceipt: true, resultDesc: true, createdAt: true, paidAt: true, periodStart: true, periodEnd: true,
+      reference: true, mpesaReceipt: true, payHeroReference: true, resultDesc: true,
+      createdAt: true, paidAt: true, periodStart: true, periodEnd: true,
       paymentEventId: true, paymentEvent: { select: { title: true } },
     },
   }),

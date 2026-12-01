@@ -165,9 +165,11 @@ export async function initiatePayHeroCheckout(input: {
   const success = firstValue(candidates, ['success', 'Success'])
   if (success === false) throw new PayHeroError('PayHero did not accept the checkout request.', true)
   const checkoutRequestId = firstValue(candidates, ['CheckoutRequestID', 'checkout_request_id', 'checkoutRequestId'])
-  return typeof checkoutRequestId === 'string' && checkoutRequestId.length > 0
-    ? checkoutRequestId
-    : null
+  const providerReference = firstValue(candidates, ['reference', 'Reference'])
+  return {
+    checkoutRequestId: typeof checkoutRequestId === 'string' && checkoutRequestId.length > 0 ? checkoutRequestId : null,
+    providerReference: typeof providerReference === 'string' && providerReference.length > 0 ? providerReference : null,
+  }
 }
 
 export async function getPayHeroTransactionStatus(reference: string): Promise<PayHeroTransactionStatus> {

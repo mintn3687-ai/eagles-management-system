@@ -140,7 +140,7 @@ export async function checkPayHeroPaymentStatusAction(formData: FormData) {
 
   const parsed = payHeroStatusCheckSchema.safeParse({
     reference: value(formData, 'reference'),
-    receipt: value(formData, 'receipt'),
+    lookupReference: value(formData, 'lookupReference'),
   })
   if (!parsed.success) {
     const message = parsed.error.issues[0]?.message ?? 'Could not check the payment status.'
@@ -157,7 +157,7 @@ export async function checkPayHeroPaymentStatusAction(formData: FormData) {
     result = await processPayHeroCallback(
       parsed.data.reference,
       actor.member.id,
-      { receipt: parsed.data.receipt },
+      parsed.data.lookupReference ? { lookupReference: parsed.data.lookupReference } : undefined,
     )
   } catch (error) {
     if (error instanceof FinanceServiceError) {

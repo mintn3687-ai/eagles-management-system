@@ -44,7 +44,10 @@ describe('PayHero API client', () => {
       phone: '+254 (140) 246-624',
       reference: 'EDC-123',
       customerName: 'Test Member',
-    })).resolves.toBe('ws_CO_123')
+    })).resolves.toEqual({
+      providerReference: 'PH-123',
+      checkoutRequestId: 'ws_CO_123',
+    })
 
     const [url, request] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('https://backend.payhero.co.ke/api/v2/payments')

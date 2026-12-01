@@ -467,6 +467,7 @@ model Payment {
   method            PaymentMethod
   phone             String?
   checkoutRequestId String?       @unique
+  payHeroReference  String?       @unique
   mpesaReceipt      String?       @unique
   reference         String?
   source            PaymentSource @default(ADMIN_MANUAL)
