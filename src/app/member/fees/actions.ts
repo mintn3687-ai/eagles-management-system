@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { consumeRateLimit } from '@/lib/rate-limit'
 import { requireRole } from '@/lib/permissions'
 import { memberPaymentRequestSchema, payHeroCheckoutSchema, payHeroEventCheckoutSchema, payHeroStatusCheckSchema } from '@/lib/validation/fees'
+import { PayHeroError } from '@/modules/finance/payhero-client'
 import {
   FinanceServiceError,
   initiatePayHeroEventPayment,
@@ -155,6 +156,10 @@ export async function checkPayHeroPaymentStatusAction(formData: FormData) {
     result = await processPayHeroCallback(parsed.data.reference, actor.member.id)
   } catch (error) {
     if (error instanceof FinanceServiceError) {
+      redirect(`/member/fees?error=${encodeURIComponent(error.message)}`)
+    }
+    if (error instanceof PayHeroError) {
+      console.error('PayHero status check failed.', error)
       redirect(`/member/fees?error=${encodeURIComponent(error.message)}`)
     }
     console.error('Could not check PayHero payment status.', error)
