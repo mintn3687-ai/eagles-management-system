@@ -140,6 +140,7 @@ export async function checkPayHeroPaymentStatusAction(formData: FormData) {
 
   const parsed = payHeroStatusCheckSchema.safeParse({
     reference: value(formData, 'reference'),
+    receipt: value(formData, 'receipt'),
   })
   if (!parsed.success) {
     const message = parsed.error.issues[0]?.message ?? 'Could not check the payment status.'
@@ -153,7 +154,11 @@ export async function checkPayHeroPaymentStatusAction(formData: FormData) {
 
   let result: Awaited<ReturnType<typeof processPayHeroCallback>>
   try {
-    result = await processPayHeroCallback(parsed.data.reference, actor.member.id)
+    result = await processPayHeroCallback(
+      parsed.data.reference,
+      actor.member.id,
+      { receipt: parsed.data.receipt },
+    )
   } catch (error) {
     if (error instanceof FinanceServiceError) {
       redirect(`/member/fees?error=${encodeURIComponent(error.message)}`)

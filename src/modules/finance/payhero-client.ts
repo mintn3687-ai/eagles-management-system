@@ -28,6 +28,8 @@ export class PayHeroError extends Error {
 
 export type PayHeroTransactionStatus = {
   reference: string
+  externalReference: string | null
+  checkoutRequestId: string | null
   status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'CANCELLED'
   amount: number | null
   receipt: string | null
@@ -171,12 +173,19 @@ export async function initiatePayHeroCheckout(input: {
 export async function getPayHeroTransactionStatus(reference: string): Promise<PayHeroTransactionStatus> {
   const { body } = await request(`/transaction-status?reference=${encodeURIComponent(reference)}`, { method: 'GET' })
   const candidates = responseObjects(body)
-  const responseReference = firstValue(candidates, ['ExternalReference', 'external_reference', 'externalReference', 'reference'])
+  const responseReference = firstValue(candidates, ['reference', 'Reference', 'transaction_reference'])
+  const externalReference = firstValue(candidates, [
+    'ExternalReference', 'external_reference', 'externalReference', 'payment_reference',
+  ])
+  const checkoutRequestId = firstValue(candidates, ['CheckoutRequestID', 'checkout_request_id', 'checkoutRequestId'])
   const amountValue = firstValue(candidates, ['Amount', 'amount'])
   const amount = typeof amountValue === 'number'
     ? amountValue
     : typeof amountValue === 'string' && /^\d+$/.test(amountValue) ? Number(amountValue) : null
-  const receiptValue = firstValue(candidates, ['MpesaReceiptNumber', 'mpesa_receipt_number', 'receipt', 'receipt_number'])
+  const receiptValue = firstValue(candidates, [
+    'MpesaReceiptNumber', 'mpesa_receipt_number', 'provider_reference', 'third_party_reference',
+    'receipt', 'receipt_number',
+  ])
   const statusValue = firstValue(candidates, ['Status', 'status'])
   const descriptionValue = firstValue(candidates, ['ResultDesc', 'result_description', 'message', 'description'])
   const resultCode = firstValue(candidates, ['ResultCode', 'result_code'])
@@ -187,6 +196,8 @@ export async function getPayHeroTransactionStatus(reference: string): Promise<Pa
       : providerStatus(statusValue)
   return {
     reference: typeof responseReference === 'string' ? responseReference : reference,
+    externalReference: typeof externalReference === 'string' && externalReference.trim() ? externalReference.trim() : null,
+    checkoutRequestId: typeof checkoutRequestId === 'string' && checkoutRequestId.trim() ? checkoutRequestId.trim() : null,
     status,
     amount,
     receipt: typeof receiptValue === 'string' && receiptValue.trim() ? receiptValue.trim() : null,
@@ -194,8 +205,19 @@ export async function getPayHeroTransactionStatus(reference: string): Promise<Pa
   }
 }
 
-export function getPayHeroCallbackReference(body: unknown) {
+export function getPayHeroCallbackDetails(body: unknown) {
   const candidates = responseObjects(body)
-  const value = firstValue(candidates, ['ExternalReference', 'external_reference', 'externalReference', 'reference'])
-  return typeof value === 'string' && value.length <= 120 ? value : null
+  const reference = firstValue(candidates, ['ExternalReference', 'external_reference', 'externalReference'])
+  const receipt = firstValue(candidates, ['MpesaReceiptNumber', 'mpesa_receipt_number'])
+  const checkoutRequestId = firstValue(candidates, ['CheckoutRequestID', 'checkout_request_id', 'checkoutRequestId'])
+  const amountValue = firstValue(candidates, ['Amount', 'amount'])
+  const amount = typeof amountValue === 'number'
+    ? amountValue
+    : typeof amountValue === 'string' && /^\d+$/.test(amountValue) ? Number(amountValue) : null
+  return {
+    reference: typeof reference === 'string' && reference.length <= 120 ? reference : null,
+    receipt: typeof receipt === 'string' && receipt.trim() ? receipt.trim() : null,
+    checkoutRequestId: typeof checkoutRequestId === 'string' && checkoutRequestId.trim() ? checkoutRequestId.trim() : null,
+    amount,
+  }
 }

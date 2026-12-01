@@ -485,7 +485,11 @@ async function sendPayHeroCheckout(input: {
   }
 }
 
-export async function processPayHeroCallback(reference: string, expectedMemberId?: string) {
+export async function processPayHeroCallback(
+  reference: string,
+  expectedMemberId?: string,
+  callback?: { receipt?: string | null; checkoutRequestId?: string | null; amount?: number | null },
+) {
   const existing = await financeRepository.transaction((tx) => financeRepository.findPayHeroPayment(tx, reference))
   if (!existing) throw new FinanceServiceError('PayHero payment was not found.')
   if (expectedMemberId && existing.memberId !== expectedMemberId) {
@@ -494,8 +498,32 @@ export async function processPayHeroCallback(reference: string, expectedMemberId
   if (existing.source !== 'PAYHERO_CHECKOUT' && existing.source !== 'PROVIDER_VERIFIED') {
     throw new FinanceServiceError('This is not a PayHero checkout.')
   }
-  const authoritativeStatus = await getPayHeroTransactionStatus(reference)
-  if (authoritativeStatus.reference !== reference) throw new FinanceServiceError('PayHero transaction reference did not match.')
+  const lookupReference = callback?.receipt
+  if (!lookupReference) {
+    throw new FinanceServiceError('Enter the M-Pesa receipt code to check this payment.')
+  }
+  if (callback?.checkoutRequestId
+    && (!existing.checkoutRequestId || callback.checkoutRequestId !== existing.checkoutRequestId)) {
+    throw new FinanceServiceError('PayHero checkout could not be matched to this payment.')
+  }
+
+  const authoritativeStatus = await getPayHeroTransactionStatus(lookupReference)
+  if (authoritativeStatus.receipt && authoritativeStatus.receipt !== lookupReference) {
+    throw new FinanceServiceError('PayHero receipt did not match the transaction status.')
+  }
+  if (authoritativeStatus.checkoutRequestId && existing.checkoutRequestId
+    && authoritativeStatus.checkoutRequestId !== existing.checkoutRequestId) {
+    throw new FinanceServiceError('PayHero checkout could not be matched to this payment.')
+  }
+  if (authoritativeStatus.externalReference && authoritativeStatus.externalReference !== reference) {
+    throw new FinanceServiceError('PayHero external reference did not match.')
+  }
+  if (callback?.receipt && authoritativeStatus.receipt && authoritativeStatus.receipt !== callback.receipt) {
+    throw new FinanceServiceError('PayHero receipt did not match the callback.')
+  }
+  if (callback?.amount !== null && callback?.amount !== undefined && callback.amount !== existing.amount) {
+    throw new FinanceServiceError('PayHero callback amount did not match this payment.')
+  }
 
   return financeRepository.transaction(async (tx) => {
     const candidate = await financeRepository.findPayHeroPayment(tx, reference)
@@ -513,7 +541,17 @@ export async function processPayHeroCallback(reference: string, expectedMemberId
     }
 
     if (authoritativeStatus.status === 'SUCCESS') {
-      if (authoritativeStatus.amount !== payment.amount || !authoritativeStatus.receipt) {
+      const statusMatchesCheckout = Boolean(
+        (authoritativeStatus.externalReference && authoritativeStatus.externalReference === reference)
+        || (authoritativeStatus.checkoutRequestId
+          && authoritativeStatus.checkoutRequestId === payment.checkoutRequestId),
+      )
+      const amountVerified = authoritativeStatus.amount === payment.amount
+        || (authoritativeStatus.amount === null
+          && callback?.amount === payment.amount
+          && Boolean(statusMatchesCheckout
+            || (callback.checkoutRequestId && callback.checkoutRequestId === payment.checkoutRequestId)))
+      if (!amountVerified || authoritativeStatus.receipt !== lookupReference) {
         throw new FinanceServiceError('PayHero confirmation did not include a matching amount and receipt.')
       }
       const paidAt = new Date()

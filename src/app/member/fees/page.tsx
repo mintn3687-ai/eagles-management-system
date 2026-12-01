@@ -194,12 +194,21 @@ export default async function MemberFeesPage({
             <td className="p-3">{formatKES(payment.amount)}</td>
             <td className="p-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${statusClass[payment.status]}`}>{payment.status}</span></td>
             <td className="p-3">{payment.method}</td>
-            <td className="p-3">{payment.mpesaReceipt ?? payment.reference ?? '—'}</td>
+            <td className="p-3">
+              {payment.mpesaReceipt
+                ? `Receipt: ${payment.mpesaReceipt}`
+                : payment.reference ? `Reference: ${payment.reference}` : '—'}
+            </td>
             <td className="p-3">
               {payment.source === 'MEMBER_REPORTED' ? 'Committee review' : payment.source === 'PAYHERO_CHECKOUT' ? 'PayHero confirmation pending' : payment.source === 'PROVIDER_VERIFIED' ? 'Provider verified' : 'Committee recorded'}
               {payment.source === 'PAYHERO_CHECKOUT' && payment.status === 'PENDING' && payment.reference && (
                 <form action={checkPayHeroPaymentStatusAction} className="mt-2">
                   <input type="hidden" name="reference" value={payment.reference} />
+                  <label className="mb-2 block text-xs text-slate-600">
+                    M-Pesa receipt code
+                    <input className="input mt-1" name="receipt" autoComplete="off" maxLength={120} required placeholder="e.g. QK12ABCDEF" />
+                    <span className="mt-1 block">Use the M-Pesa receipt from the transaction, not the EDC payment reference.</span>
+                  </label>
                   <SubmitButton pendingText="Checking…">Check PayHero status</SubmitButton>
                 </form>
               )}

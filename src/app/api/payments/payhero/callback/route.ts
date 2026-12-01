@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getPayHeroCallbackReference } from '@/modules/finance/payhero-client'
+import { getPayHeroCallbackDetails } from '@/modules/finance/payhero-client'
 import { FinanceServiceError, processPayHeroCallback } from '@/modules/finance/service'
 
 export const runtime = 'nodejs'
@@ -20,11 +20,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid callback payload.' }, { status: 400, headers: noStore })
   }
 
-  const reference = getPayHeroCallbackReference(payload)
-  if (!reference) return NextResponse.json({ error: 'Missing PayHero transaction reference.' }, { status: 400, headers: noStore })
+  const callback = getPayHeroCallbackDetails(payload)
+  if (!callback.reference) return NextResponse.json({ error: 'Missing PayHero transaction reference.' }, { status: 400, headers: noStore })
 
   try {
-    const result = await processPayHeroCallback(reference)
+    const result = await processPayHeroCallback(callback.reference, undefined, callback)
     return NextResponse.json(
       { received: true, status: result.status },
       { status: result.status === 'PENDING' ? 503 : 200, headers: noStore },

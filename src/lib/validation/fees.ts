@@ -51,6 +51,7 @@ export const payHeroCheckoutSchema = z.object({
 
 export const payHeroStatusCheckSchema = z.object({
   reference: z.string().trim().min(3, 'Payment reference is missing.').max(120),
+  receipt: z.string().trim().min(3, 'Enter the M-Pesa receipt code.').max(120),
 })
 
 export const paymentEventCreateSchema = z.object({

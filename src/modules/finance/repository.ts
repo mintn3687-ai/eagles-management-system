@@ -87,7 +87,7 @@ export const financeRepository = {
     where: { reference, source: { in: ['PAYHERO_CHECKOUT', 'PROVIDER_VERIFIED'] } },
     select: {
       id: true, memberId: true, type: true, amount: true, phone: true, reference: true,
-      status: true, source: true, mpesaReceipt: true, recordedById: true, paymentEventId: true,
+      status: true, source: true, mpesaReceipt: true, checkoutRequestId: true, recordedById: true, paymentEventId: true,
     },
   }),
   updatePayHeroCheckout: (tx: Transaction, id: string, checkoutRequestId: string | null, resultDesc: string) =>

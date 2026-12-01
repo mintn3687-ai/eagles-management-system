@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 
 import {
-  getPayHeroCallbackReference,
+  getPayHeroCallbackDetails,
   getPayHeroTransactionStatus,
   initiatePayHeroCheckout,
   isPayHeroConfigured,
@@ -34,7 +34,7 @@ describe('PayHero API client', () => {
   it('sends an authenticated server-priced checkout using a normalized Kenyan phone', async () => {
     configurePayHero()
     const fetchMock = vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ success: true, data: { CheckoutRequestID: 'ws_CO_123' } }),
+      JSON.stringify({ success: true, data: { reference: 'PH-123', CheckoutRequestID: 'ws_CO_123' } }),
       { status: 201 },
     ))
     vi.stubGlobal('fetch', fetchMock)
@@ -67,24 +67,29 @@ describe('PayHero API client', () => {
       JSON.stringify({
         status: 'success',
         data: {
-          ExternalReference: 'EDC-123',
+          reference: 'PH-123',
+          payment_reference: 'EDC-123',
+          CheckoutRequestID: 'ws_CO_123',
           Amount: 1250,
           ResultCode: 0,
           ResultDesc: 'The service request is processed successfully.',
-          MpesaReceiptNumber: 'QWERTY123',
+          provider_reference: 'QWERTY123',
         },
       }),
       { status: 200 },
     ))
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(getPayHeroTransactionStatus('EDC-123')).resolves.toEqual({
-      reference: 'EDC-123',
+    await expect(getPayHeroTransactionStatus('PH-123')).resolves.toEqual({
+      reference: 'PH-123',
+      externalReference: 'EDC-123',
+      checkoutRequestId: 'ws_CO_123',
       status: 'SUCCESS',
       amount: 1250,
       receipt: 'QWERTY123',
       description: 'The service request is processed successfully.',
     })
+    expect(fetchMock.mock.calls[0][0]).toBe('https://backend.payhero.co.ke/api/v2/transaction-status?reference=PH-123')
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('authorization')).toBe('Basic dXNlcjpwYXNz')
   })
 
@@ -99,11 +104,22 @@ describe('PayHero API client', () => {
       .rejects.toThrow('PayHero rejected the request (HTTP 404): Transaction reference was not found.')
   })
 
-  it('extracts callback references but does not treat callback status as proof of payment', () => {
-    expect(getPayHeroCallbackReference({
+  it('extracts callback transaction details without treating callback status as proof of payment', () => {
+    expect(getPayHeroCallbackDetails({
       status: 'SUCCESS',
-      response: { ExternalReference: 'EDC-123', ResultCode: 0 },
-    })).toBe('EDC-123')
-    expect(getPayHeroCallbackReference({ status: 'SUCCESS' })).toBeNull()
+      response: {
+        ExternalReference: 'EDC-123',
+        CheckoutRequestID: 'ws_CO_123',
+        Amount: 1250,
+        MpesaReceiptNumber: 'QWERTY123',
+        ResultCode: 0,
+      },
+    })).toEqual({
+      reference: 'EDC-123',
+      receipt: 'QWERTY123',
+      checkoutRequestId: 'ws_CO_123',
+      amount: 1250,
+    })
+    expect(getPayHeroCallbackDetails({ status: 'SUCCESS' }).reference).toBeNull()
   })
 })

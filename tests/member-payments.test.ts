@@ -97,6 +97,7 @@ import {
   memberPaymentRequestSchema,
   paymentEventCreateSchema,
   paymentListSchema,
+  payHeroStatusCheckSchema,
 } from '../src/lib/validation/fees'
 import { paymentWhere } from '../src/lib/payments-query'
 import {
@@ -133,12 +134,14 @@ describe('member payment claims', () => {
     mocks.findPayHeroPayment.mockResolvedValue({
       id: paymentId, memberId, type: 'RETREAT_BONDING', amount: 750, phone: '254712345678',
       reference: 'EDC-123', status: 'PENDING', source: 'PAYHERO_CHECKOUT', recordedById: actorId,
+      checkoutRequestId: 'checkout-123',
     })
     mocks.updatePayHeroCheckout.mockResolvedValue({})
     mocks.failPendingPayHeroCheckout.mockResolvedValue({ count: 1 })
     mocks.initiatePayHeroCheckout.mockResolvedValue('checkout-123')
     mocks.getPayHeroTransactionStatus.mockResolvedValue({
-      reference: 'EDC-123', status: 'SUCCESS', amount: 750, receipt: 'QWERTY123', description: 'Success',
+      reference: 'PH-123', externalReference: 'EDC-123', checkoutRequestId: 'checkout-123',
+      status: 'SUCCESS', amount: 750, receipt: 'QWERTY123', description: 'Success',
     })
     mocks.isPayHeroConfigured.mockReturnValue(true)
     mocks.findSeasonAt.mockResolvedValue(null)
@@ -278,12 +281,16 @@ describe('member payment claims', () => {
       id: paymentId, memberId, type: 'EVENT', amount: 1800, phone: '0712345678',
       reference: 'EDC-EVT-123', status: 'PENDING', source: 'PAYHERO_CHECKOUT',
       recordedById: actorId, paymentEventId: 'c456789012345678901234567',
+      checkoutRequestId: 'ws_CO_EVENT',
     })
     mocks.getPayHeroTransactionStatus.mockResolvedValue({
-      reference: 'EDC-EVT-123', status: 'SUCCESS', amount: 1800,
+      reference: 'PH-EVENT-123', externalReference: 'EDC-EVT-123', checkoutRequestId: 'ws_CO_EVENT',
+      status: 'SUCCESS', amount: 1800,
       receipt: 'EVENT123', description: 'Success',
     })
-    await expect(processPayHeroCallback('EDC-EVT-123')).resolves.toMatchObject({
+    await expect(processPayHeroCallback('EDC-EVT-123', undefined, {
+      receipt: 'EVENT123', checkoutRequestId: 'ws_CO_EVENT', amount: 1800,
+    })).resolves.toMatchObject({
       paymentId, status: 'SUCCESS', duplicate: false,
     })
     expect(mocks.findSeasonAt).not.toHaveBeenCalled()
@@ -293,10 +300,10 @@ describe('member payment claims', () => {
   })
 
   it('settles only provider-confirmed payments and stores the provider receipt', async () => {
-    await expect(processPayHeroCallback('EDC-123')).resolves.toMatchObject({
+    await expect(processPayHeroCallback('EDC-123', undefined, { receipt: 'QWERTY123' })).resolves.toMatchObject({
       paymentId, status: 'SUCCESS', duplicate: false,
     })
-    expect(mocks.getPayHeroTransactionStatus).toHaveBeenCalledWith('EDC-123')
+    expect(mocks.getPayHeroTransactionStatus).toHaveBeenCalledWith('QWERTY123')
     expect(mocks.updatePaymentReview).toHaveBeenCalledWith(tx, paymentId, expect.objectContaining({
       status: 'SUCCESS', source: 'PROVIDER_VERIFIED', mpesaReceipt: 'QWERTY123',
     }))
@@ -305,11 +312,30 @@ describe('member payment claims', () => {
     }))
   })
 
+  it('reconciles an older checkout by receipt while matching its saved checkout request ID', async () => {
+    mocks.findPayHeroPayment.mockResolvedValue({
+      id: paymentId, memberId, type: 'RETREAT_BONDING', amount: 750, phone: '254712345678',
+      reference: 'EDC-123', status: 'PENDING', source: 'PAYHERO_CHECKOUT', recordedById: actorId,
+      checkoutRequestId: 'ws_CO_legacy',
+    })
+    mocks.getPayHeroTransactionStatus.mockResolvedValue({
+      reference: 'PH-LEGACY', externalReference: 'EDC-123', checkoutRequestId: 'ws_CO_legacy',
+      status: 'SUCCESS', amount: null, receipt: 'QWERTY123', description: 'Success',
+    })
+
+    await expect(processPayHeroCallback('EDC-123', memberId, {
+      receipt: 'QWERTY123', checkoutRequestId: 'ws_CO_legacy', amount: 750,
+    })).resolves.toMatchObject({ status: 'SUCCESS', duplicate: false })
+    expect(mocks.getPayHeroTransactionStatus).toHaveBeenCalledWith('QWERTY123')
+  })
+
   it('leaves PayHero checkouts pending until the status API confirms completion', async () => {
     mocks.getPayHeroTransactionStatus.mockResolvedValue({
-      reference: 'EDC-123', status: 'PENDING', amount: 750, receipt: null, description: 'Processing',
+      reference: 'PH-123', externalReference: 'EDC-123', checkoutRequestId: 'checkout-123',
+      status: 'PENDING', amount: 750, receipt: null, description: 'Processing',
     })
-    await expect(processPayHeroCallback('EDC-123')).resolves.toMatchObject({ status: 'PENDING', duplicate: false })
+    await expect(processPayHeroCallback('EDC-123', undefined, { receipt: 'QWERTY123' }))
+      .resolves.toMatchObject({ status: 'PENDING', duplicate: false })
     expect(mocks.updatePaymentReview).not.toHaveBeenCalled()
   })
 
@@ -317,6 +343,7 @@ describe('member payment claims', () => {
     mocks.findPayHeroPayment.mockResolvedValue({
       id: paymentId, memberId: 'c999999999999999999999999', type: 'RETREAT_BONDING', amount: 750,
       reference: 'EDC-123', status: 'PENDING', source: 'PAYHERO_CHECKOUT',
+      checkoutRequestId: 'checkout-123',
     })
     await expect(processPayHeroCallback('EDC-123', memberId)).rejects.toThrow(/payment was not found/)
     expect(mocks.getPayHeroTransactionStatus).not.toHaveBeenCalled()
@@ -324,14 +351,18 @@ describe('member payment claims', () => {
 
   it('rejects mismatched PayHero amount or reference without settling', async () => {
     mocks.getPayHeroTransactionStatus.mockResolvedValue({
-      reference: 'EDC-OTHER', status: 'SUCCESS', amount: 700, receipt: 'QWERTY123', description: 'Success',
+      reference: 'PH-123', externalReference: 'EDC-OTHER', checkoutRequestId: 'checkout-123',
+      status: 'SUCCESS', amount: 700, receipt: 'QWERTY123', description: 'Success',
     })
-    await expect(processPayHeroCallback('EDC-123')).rejects.toThrow(/reference did not match/)
+    await expect(processPayHeroCallback('EDC-123', undefined, { receipt: 'QWERTY123' }))
+      .rejects.toThrow(/external reference did not match/)
     expect(mocks.updatePaymentReview).not.toHaveBeenCalled()
     mocks.getPayHeroTransactionStatus.mockResolvedValue({
-      reference: 'EDC-123', status: 'SUCCESS', amount: 700, receipt: 'QWERTY123', description: 'Success',
+      reference: 'PH-123', externalReference: 'EDC-123', checkoutRequestId: 'checkout-123',
+      status: 'SUCCESS', amount: 700, receipt: 'QWERTY123', description: 'Success',
     })
-    await expect(processPayHeroCallback('EDC-123')).rejects.toThrow(/matching amount and receipt/)
+    await expect(processPayHeroCallback('EDC-123', undefined, { receipt: 'QWERTY123' }))
+      .rejects.toThrow(/matching amount and receipt/)
     expect(mocks.updatePaymentReview).not.toHaveBeenCalled()
   })
 
@@ -377,6 +408,11 @@ describe('member payment claims', () => {
       amount: 0,
       paymentDeadline: '',
     }).success).toBe(false)
+  })
+
+  it('requires an M-Pesa receipt to check a PayHero transaction status', () => {
+    expect(payHeroStatusCheckSchema.safeParse({ reference: 'EDC-123', receipt: 'QWERTY123' }).success).toBe(true)
+    expect(payHeroStatusCheckSchema.safeParse({ reference: 'EDC-123', receipt: '' }).success).toBe(false)
   })
 
   it('reviews member claims once and does not treat the browser claim itself as success', async () => {
