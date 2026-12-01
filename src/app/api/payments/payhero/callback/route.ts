@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const result = await processPayHeroCallback(reference)
     return NextResponse.json(
       { received: true, status: result.status },
-      { status: result.status === 'PENDING' ? 202 : 200, headers: noStore },
+      { status: result.status === 'PENDING' ? 503 : 200, headers: noStore },
     )
   } catch (error) {
     if (error instanceof FinanceServiceError) {

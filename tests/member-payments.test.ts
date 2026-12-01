@@ -313,6 +313,15 @@ describe('member payment claims', () => {
     expect(mocks.updatePaymentReview).not.toHaveBeenCalled()
   })
 
+  it('only lets the owning member check a PayHero payment status', async () => {
+    mocks.findPayHeroPayment.mockResolvedValue({
+      id: paymentId, memberId: 'c999999999999999999999999', type: 'RETREAT_BONDING', amount: 750,
+      reference: 'EDC-123', status: 'PENDING', source: 'PAYHERO_CHECKOUT',
+    })
+    await expect(processPayHeroCallback('EDC-123', memberId)).rejects.toThrow(/payment was not found/)
+    expect(mocks.getPayHeroTransactionStatus).not.toHaveBeenCalled()
+  })
+
   it('rejects mismatched PayHero amount or reference without settling', async () => {
     mocks.getPayHeroTransactionStatus.mockResolvedValue({
       reference: 'EDC-OTHER', status: 'SUCCESS', amount: 700, receipt: 'QWERTY123', description: 'Success',

@@ -3,11 +3,12 @@
 import { redirect } from 'next/navigation'
 import { consumeRateLimit } from '@/lib/rate-limit'
 import { requireRole } from '@/lib/permissions'
-import { memberPaymentRequestSchema, payHeroCheckoutSchema, payHeroEventCheckoutSchema } from '@/lib/validation/fees'
+import { memberPaymentRequestSchema, payHeroCheckoutSchema, payHeroEventCheckoutSchema, payHeroStatusCheckSchema } from '@/lib/validation/fees'
 import {
   FinanceServiceError,
   initiatePayHeroEventPayment,
   initiatePayHeroMemberPayment,
+  processPayHeroCallback,
   submitMemberPayment,
 } from '@/modules/finance/service'
 
@@ -129,5 +130,40 @@ export async function startPayHeroEventCheckoutAction(formData: FormData) {
   const message = result.duplicate
     ? 'An M-Pesa prompt for this event is already pending. Check payment history before retrying.'
     : 'Event payment prompt sent. Approve it on your phone; success is recorded only after PayHero confirms it.'
+  redirect(`/member/fees?success=${encodeURIComponent(message)}`)
+}
+
+export async function checkPayHeroPaymentStatusAction(formData: FormData) {
+  const actor = await requireRole('MEMBER')
+  if (!actor.member) redirect('/forbidden')
+
+  const parsed = payHeroStatusCheckSchema.safeParse({
+    reference: value(formData, 'reference'),
+  })
+  if (!parsed.success) {
+    const message = parsed.error.issues[0]?.message ?? 'Could not check the payment status.'
+    redirect(`/member/fees?error=${encodeURIComponent(message)}`)
+  }
+
+  const rateLimit = await consumeRateLimit('member-payhero-status-check', actor.member.id, 10, 10 * 60_000)
+  if (!rateLimit.allowed) {
+    redirect(`/member/fees?error=${encodeURIComponent('Too many status checks. Please wait a few minutes before trying again.')}`)
+  }
+
+  let result: Awaited<ReturnType<typeof processPayHeroCallback>>
+  try {
+    result = await processPayHeroCallback(parsed.data.reference, actor.member.id)
+  } catch (error) {
+    if (error instanceof FinanceServiceError) {
+      redirect(`/member/fees?error=${encodeURIComponent(error.message)}`)
+    }
+    console.error('Could not check PayHero payment status.', error)
+    redirect(`/member/fees?error=${encodeURIComponent('Could not check the PayHero status. Please try again shortly.')}`)
+  }
+  const message = result.status === 'SUCCESS'
+    ? 'PayHero confirmed your payment.'
+    : result.status === 'PENDING'
+      ? 'PayHero is still processing your payment. Check again shortly.'
+      : `PayHero reports that the payment is ${result.status.toLowerCase()}.`
   redirect(`/member/fees?success=${encodeURIComponent(message)}`)
 }

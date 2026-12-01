@@ -485,9 +485,12 @@ async function sendPayHeroCheckout(input: {
   }
 }
 
-export async function processPayHeroCallback(reference: string) {
+export async function processPayHeroCallback(reference: string, expectedMemberId?: string) {
   const existing = await financeRepository.transaction((tx) => financeRepository.findPayHeroPayment(tx, reference))
   if (!existing) throw new FinanceServiceError('PayHero payment was not found.')
+  if (expectedMemberId && existing.memberId !== expectedMemberId) {
+    throw new FinanceServiceError('PayHero payment was not found.')
+  }
   if (existing.source !== 'PAYHERO_CHECKOUT' && existing.source !== 'PROVIDER_VERIFIED') {
     throw new FinanceServiceError('This is not a PayHero checkout.')
   }

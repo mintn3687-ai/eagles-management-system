@@ -49,6 +49,10 @@ export const payHeroCheckoutSchema = z.object({
   phone: phoneSchema,
 })
 
+export const payHeroStatusCheckSchema = z.object({
+  reference: z.string().trim().min(3, 'Payment reference is missing.').max(120),
+})
+
 export const paymentEventCreateSchema = z.object({
   title: z.string().trim().min(3, 'Enter an event name.').max(120),
   description: z.string().trim().min(3, 'Describe the event payment.').max(500),

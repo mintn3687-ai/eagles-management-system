@@ -7,7 +7,7 @@ import { pageUser } from '@/lib/page-access'
 import { getCurrentFee, getMemberSubscriptionStatus } from '@/lib/fees'
 import { isPayHeroConfigured } from '@/modules/finance/payhero-client'
 import { listMemberPaymentHistory, listOpenPaymentEvents } from '@/modules/finance/service'
-import { startPayHeroCheckoutAction, startPayHeroEventCheckoutAction, submitMemberPaymentAction } from './actions'
+import { checkPayHeroPaymentStatusAction, startPayHeroCheckoutAction, startPayHeroEventCheckoutAction, submitMemberPaymentAction } from './actions'
 
 const paymentOptions = [
   { type: 'REGISTRATION', title: 'Registration fee', description: 'One-time fee for new members.' },
@@ -195,7 +195,15 @@ export default async function MemberFeesPage({
             <td className="p-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${statusClass[payment.status]}`}>{payment.status}</span></td>
             <td className="p-3">{payment.method}</td>
             <td className="p-3">{payment.mpesaReceipt ?? payment.reference ?? '—'}</td>
-            <td className="p-3">{payment.source === 'MEMBER_REPORTED' ? 'Committee review' : payment.source === 'PAYHERO_CHECKOUT' ? 'PayHero confirmation pending' : payment.source === 'PROVIDER_VERIFIED' ? 'Provider verified' : 'Committee recorded'}</td>
+            <td className="p-3">
+              {payment.source === 'MEMBER_REPORTED' ? 'Committee review' : payment.source === 'PAYHERO_CHECKOUT' ? 'PayHero confirmation pending' : payment.source === 'PROVIDER_VERIFIED' ? 'Provider verified' : 'Committee recorded'}
+              {payment.source === 'PAYHERO_CHECKOUT' && payment.status === 'PENDING' && payment.reference && (
+                <form action={checkPayHeroPaymentStatusAction} className="mt-2">
+                  <input type="hidden" name="reference" value={payment.reference} />
+                  <SubmitButton pendingText="Checking…">Check PayHero status</SubmitButton>
+                </form>
+              )}
+            </td>
           </tr>)}</tbody>
         </table>
       </div> : <p className="text-slate-600">No payments have been recorded for your account yet.</p>}
